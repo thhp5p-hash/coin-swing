@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f1522">
+<title>코인 스윙</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1522; color: #e8ecf4; font-family: system-ui, sans-serif; padding: 16px; max-width: 480px; margin: 0 auto; }
+  .card { background: #1a2234; border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  h2 { font-size: 15px; margin-bottom: 10px; color: #9aa6bf; }
+  .price { font-size: 32px; font-weight: 700; }
+  .sub { font-size: 13px; color: #9aa6bf; margin-top: 4px; }
+  .row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; font-size: 15px; }
+  .row span:first-child { color: #9aa6bf; }
+  .big { font-size: 26px; font-weight: 700; margin-bottom: 8px; }
+  .up { color: #ff5c66; }
+  .down { color: #4d94ff; }
+  label { display: block; font-size: 13px; color: #9aa6bf; margin: 10px 0 4px; }
+  input { width: 100%; background: #0f1522; border: 1px solid #2e3a55; color: #e8ecf4; border-radius: 8px; padding: 11px; font-size: 16px; }
+  button { border: 0; border-radius: 8px; padding: 11px; font-size: 15px; color: #e8ecf4; background: #2e3a55; cursor: pointer; }
+  .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .btns button { flex: 1; }
+  .tab.on.buy, #save.buy { background: #d9434e; }
+  .tab.on.sell, #save.sell { background: #2f74d9; }
+  #save { width: 100%; margin-top: 14px; font-weight: 700; }
+  #msg { color: #ffb84d; font-size: 14px; margin-top: 8px; }
+  .trade { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid #2e3a55; font-size: 14px; }
+  .trade div { flex: 1; }
+  .trade small { display: block; color: #9aa6bf; margin-top: 2px; }
+  .trade button { padding: 7px 10px; font-size: 13px; }
+  .chips { display: flex; gap: 6px; margin-bottom: 8px; }
+  .chips button { flex: 1; padding: 10px 2px; font-size: 13px; }
+  .chips button.on { background: #e8ecf4; color: #0f1522; font-weight: 700; }
+  .chips button:disabled { opacity: .35; }
+  #overview .row { cursor: pointer; }
+  summary { color: #9aa6bf; cursor: pointer; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<div class="chips" id="coins"></div>
+<div class="chips" id="quotes"></div>
+
+<div class="card">
+  <h2 id="priceTitle"></h2>
+  <div class="price" id="price">불러오는 중…</div>
+  <div class="sub" id="priceInfo"></div>
+</div>
+
+<div class="card">
+  <h2>스윙 총손익</h2>
+  <div class="big" id="total">-</div>
+  <div class="row"><span>실현손익 (판 것)</span><b id="realized">-</b></div>
+  <div class="row"><span>평가손익 (들고 있는 것)</span><b id="unreal">-</b></div>
+  <div class="row"><span>스윙 보유수량</span><b id="qty">-</b></div>
+  <div class="row"><span>스윙 평단가 (수수료 포함)</span><b id="avg">-</b></div>
+  <div class="row"><span>본전 매도가</span><b id="even">-</b></div>
+  <div class="row"><span>남은 스윙 현금</span><b id="cash">-</b></div>
+  <div class="row"><span>스윙 총자산</span><b id="asset">-</b></div>
+</div>
+
+<div class="card" id="overviewCard">
+  <h2>전체 장부 손익 (누르면 이동)</h2>
+  <div id="overview"></div>
+</div>
+
+<div class="card">
+  <h2>매매 기록하기</h2>
+  <div class="btns" style="margin-top:0">
+    <button class="tab buy on" id="tabBuy">매수</button>
+    <button class="tab sell" id="tabSell">매도</button>
+  </div>
+  <label for="tPrice" id="lPrice"></label>
+  <input id="tPrice" type="number" inputmode="decimal" step="any">
+  <div class="btns"><button id="useNow">현재가 넣기</button></div>
+  <label for="tQty" id="lQty"></label>
+  <input id="tQty" type="number" inputmode="decimal" step="any">
+  <label for="tAmt" id="lAmt"></label>
+  <input id="tAmt" type="number" inputmode="decimal" step="any">
+  <div class="btns">
+    <button data-pct="0.25">25%</button>
+    <button data-pct="0.5">50%</button>
+    <button data-pct="1">100%</button>
+  </div>
+  <button id="save" class="buy">매수 기록 저장</button>
+  <div id="msg"></div>
+</div>
+
+<div class="card">
+  <h2>매매 내역</h2>
+  <div id="list"></div>
+</div>
+
+<div class="card">
+  <details id="settings">
+    <summary>설정 · 백업</summary>
+    <label for="sSeed" id="lSeed"></label>
+    <input id="sSeed" type="number" inputmode="decimal" step="any">
+    <label for="sLong" id="lLong"></label>
+    <input id="sLong" type="number" inputmode="decimal" step="any">
+    <label for="sFee" id="lFee"></label>
+    <input id="sFee" type="number" inputmode="decimal" step="any">
+    <div class="row" style="margin-top:8px"><span>업비트에 보여야 할 총 수량</span><b id="allQty">-</b></div>
+    <div class="btns">
+      <button id="export">백업 복사</button>
+      <button id="import">백업 불러오기</button>
+    </div>
+    <label for="backup">백업 내용</label>
+    <input id="backup" placeholder="불러올 때는 여기에 붙여넣기">
+    <div class="sub" id="backupMsg"></div>
+  </details>
+</div>
+
+<script src="calc.js"></script>
+<script>
+const KEY = 'coinSwing';
+const $ = id => document.getElementById(id);
+const COINS = { XRP: '리플', SOL: '솔라나', BTC: '비트코인', ETH: '이더리움', USDT: '테더' };
+const QUOTES = { KRW: '원화 마켓', USDT: 'USDT 마켓' };
+const MARKETS = Object.keys(QUOTES).flatMap(q => Object.keys(COINS).filter(c => c !== q).map(c => q + '-' + c));
+// 장부는 마켓(예: KRW-XRP)마다 따로, 수수료는 마켓 종류별
+let store_ = { market: 'KRW-XRP', fees: { KRW: 0.05, USDT: 0.25 }, books: {} };
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved) Object.assign(store_, saved);
+  else {
+    const old = JSON.parse(localStorage.getItem('xrpSwing')); // 이전 리플 전용 버전 기록
+    if (old) { store_.books['KRW-XRP'] = { seed: old.seed, longQty: old.longQty, trades: old.trades }; store_.fees.KRW = old.fee; }
+  }
+} catch (e) {}
+const prices = {};
+let data, quote, symbol, now = null, side = 'buy';
+
+const bookOf = m => ({ seed: 0, longQty: 0, trades: [], ...store_.books[m], fee: store_.fees[m.split('-')[0]] });
+const num = (n, d) => n.toLocaleString('ko-KR', { maximumFractionDigits: d });
+const digits = () => quote === 'KRW' ? 0 : 2;
+const unit = q => q === 'KRW' ? '원' : ' USDT';
+const money = (n, q = quote) => num(n, q === 'KRW' ? 0 : 2) + unit(q);
+const px = n => num(n, quote === 'KRW' ? 2 : 4) + unit(quote);
+const coin = n => num(n, 8) + ' ' + symbol;
+const sign = (n, q = quote) => Math.sign(Math.round(n * (q === 'KRW' ? 1 : 100)));
+const signed = (n, q = quote) => (sign(n, q) > 0 ? '+' : '') + money(n, q);
+const color = (n, q = quote) => ['down', '', 'up'][sign(n, q) + 1];
+function store() {
+  const { fee, ...book } = data;
+  store_.books[store_.market] = book;
+  store_.fees[quote] = fee;
+  localStorage.setItem(KEY, JSON.stringify(store_));
+}
+
+function setMoney(id, n, text) {
+  $(id).textContent = text;
+  $(id).classList.remove('up', 'down');
+  if (color(n)) $(id).classList.add(color(n));
+}
+
+function renderOverview() {
+  const used = MARKETS.filter(m => { const b = bookOf(m); return b.seed || b.trades.length; });
+  $('overviewCard').hidden = !used.length;
+  $('overview').innerHTML = '';
+  used.forEach(m => {
+    const [q, c] = m.split('-'), b = bookOf(m), s = calc(b), p = prices[m];
+    const known = p || s.qty === 0;
+    const total = s.realized + (s.qty && p ? s.qty * p.trade_price * (1 - b.fee / 100) - s.cost : 0);
+    const el = document.createElement('div');
+    el.className = 'row';
+    el.innerHTML = `<span>${COINS[c]} · ${q}</span><b class="${known ? color(total, q) : ''}">${known ? signed(total, q) : '-'}</b>`;
+    el.onclick = () => { select(m); scrollTo(0, 0); };
+    $('overview').appendChild(el);
+  });
+}
+
+function renderPrice() {
+  const t = prices[store_.market];
+  now = t ? t.trade_price : null;
+  $('price').textContent = t ? px(now) : '불러오는 중…';
+  if (!t) { $('priceInfo').textContent = ''; return; }
+  const ch = t.signed_change_rate * 100;
+  $('priceInfo').innerHTML = `전일 대비 <span class="${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch > 0 ? '+' : ''}${ch.toFixed(2)}%</span> · ${t.at} 기준`;
+}
+
+function select(m) {
+  if (!MARKETS.includes(m)) m = 'KRW-XRP';
+  store_.market = m;
+  [quote, symbol] = m.split('-');
+  data = bookOf(m);
+  localStorage.setItem(KEY, JSON.stringify(store_));
+
+  [['coins', COINS, symbol, c => (c === 'USDT' ? 'KRW' : quote) + '-' + c],
+   ['quotes', QUOTES, quote, q => q + '-' + (q === symbol ? 'XRP' : symbol)]].forEach(([id, names, current, target]) => {
+    $(id).innerHTML = '';
+    Object.entries(names).forEach(([key, name]) => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.className = key === current ? 'on' : '';
+      b.disabled = id === 'quotes' && key === symbol;
+      b.onclick = () => select(target(key));
+      $(id).appendChild(b);
+    });
+  });
+
+  const u = quote === 'KRW' ? '원' : 'USDT';
+  $('priceTitle').textContent = `${COINS[symbol]} ${symbol}/${quote} 현재가 (업비트)`;
+  $('lPrice').textContent = `체결가 (${u})`;
+  $('lQty').textContent = `수량 (${symbol})`;
+  $('lAmt').textContent = `금액 (${u}, 수수료 제외)`;
+  $('lSeed').textContent = `${COINS[symbol]} 스윙 시작 자금 (${u})`;
+  $('lLong').textContent = `원래 보유하던 ${COINS[symbol]} 수량 (스윙과 별도)`;
+  $('lFee').textContent = `${QUOTES[quote]} 거래 수수료 (%)`;
+  $('sSeed').value = data.seed || '';
+  $('sLong').value = data.longQty || '';
+  $('sFee').value = data.fee;
+  $('tPrice').value = '';
+  setSide('buy');
+  if (!data.seed) $('settings').open = true;
+  renderPrice();
+  render();
+}
+
+function render() {
+  const s = calc(data);
+  const has = now !== null;
+  const unreal = has ? s.qty * now * (1 - data.fee / 100) - s.cost : 0;
+  const total = s.realized + unreal;
+  const known = has || s.qty === 0;
+  const pct = data.seed ? ` (${(total / data.seed * 100).toFixed(2)}%)` : '';
+  setMoney('total', known ? total : 0, known ? signed(total) + pct : '-');
+  setMoney('realized', s.realized, signed(s.realized));
+  setMoney('unreal', unreal, known ? signed(unreal) : '-');
+  $('qty').textContent = coin(s.qty);
+  $('avg').textContent = s.qty ? px(s.cost / s.qty) : '-';
+  $('even').textContent = s.qty ? px(s.cost / s.qty / (1 - data.fee / 100)) : '-';
+  $('cash').textContent = money(s.cash);
+  $('asset').textContent = known ? money(s.cash + s.cost + unreal) : '-';
+  $('allQty').textContent = coin(MARKETS.filter(m => m.split('-')[1] === symbol).reduce((sum, m) => { const bk = bookOf(m); return sum + bk.longQty + calc(bk).qty; }, 0));
+
+  $('list').innerHTML = data.trades.length ? '' : '<div class="sub">아직 기록이 없습니다. 먼저 아래 설정에서 시작 자금을 넣어주세요.</div>';
+  [...data.trades].reverse().forEach(t => {
+    const el = document.createElement('div');
+    el.className = 'trade';
+    const profit = s.profits[t.id];
+    el.innerHTML = `<div><b class="${t.side === 'buy' ? 'up' : 'down'}">${t.side === 'buy' ? '매수' : '매도'}</b> ${px(t.price)} × ${coin(t.qty)}
+      <small>${new Date(t.id).toLocaleString('ko-KR')} · ${money(t.price * t.qty)}${profit === undefined ? '' : ' · 손익 ' + signed(profit)}</small></div>`;
+    const del = document.createElement('button');
+    del.textContent = '삭제';
+    del.onclick = () => {
+      if (del.textContent === '삭제') { del.textContent = '정말?'; return; }
+      const rest = data.trades.filter(x => x.id !== t.id);
+      if (!calc({ ...data, trades: rest }).valid) {
+        $('msg').textContent = '이 매수를 지우면 매도 수량이 보유량보다 많아집니다. 매도 기록을 먼저 지워주세요.';
+        $('msg').scrollIntoView({ block: 'center' });
+        return;
+      }
+      data.trades = rest; store(); render();
+    };
+    el.appendChild(del);
+    $('list').appendChild(el);
+  });
+  renderOverview();
+}
+
+function setSide(s) {
+  side = s;
+  $('tabBuy').classList.toggle('on', s === 'buy');
+  $('tabSell').classList.toggle('on', s === 'sell');
+  $('save').className = s;
+  $('save').textContent = (s === 'buy' ? '매수' : '매도') + ' 기록 저장';
+  $('tQty').value = $('tAmt').value = $('msg').textContent = '';
+}
+$('tabBuy').onclick = () => setSide('buy');
+$('tabSell').onclick = () => setSide('sell');
+
+const val = id => parseFloat($(id).value) || 0;
+const round = (n, d) => Math.round(n * 10 ** d) / 10 ** d;
+let lastEdited = 'tQty';
+$('tQty').oninput = () => { lastEdited = 'tQty'; $('tAmt').value = round(val('tPrice') * val('tQty'), digits()) || ''; };
+$('tAmt').oninput = () => { lastEdited = 'tAmt'; if (val('tPrice')) $('tQty').value = round(val('tAmt') / val('tPrice'), 8) || ''; };
+$('tPrice').oninput = () => $(lastEdited).oninput();
+$('useNow').onclick = () => { if (now !== null) { $('tPrice').value = now; $('tPrice').oninput(); } };
+
+document.querySelectorAll('[data-pct]').forEach(b => b.onclick = () => {
+  const s = calc(data), p = +b.dataset.pct, price = val('tPrice');
+  if (side === 'sell') {
+    $('tQty').value = p === 1 ? s.qty : Math.floor(s.qty * p * 1e8) / 1e8;
+    $('tQty').oninput();
+  } else if (price) {
+    $('tAmt').value = Math.floor(Math.max(s.cash, 0) * p / (1 + data.fee / 100) * 10 ** digits()) / 10 ** digits();
+    $('tAmt').oninput();
+  } else $('msg').textContent = '체결가를 먼저 넣어주세요.';
+});
+
+$('save').onclick = () => {
+  const price = val('tPrice'), qty = val('tQty');
+  if (price <= 0 || qty <= 0) { $('msg').textContent = '체결가와 수량을 넣어주세요.'; return; }
+  const trades = [...data.trades, { id: Date.now(), side, price, qty }];
+  if (!calc({ ...data, trades }).valid) { $('msg').textContent = '스윙 보유수량보다 많이 팔 수 없습니다.'; return; }
+  data.trades = trades; store(); render();
+  $('tPrice').value = $('tQty').value = $('tAmt').value = '';
+  $('msg').textContent = '저장했습니다.';
+};
+
+[['sSeed', 'seed'], ['sLong', 'longQty'], ['sFee', 'fee']].forEach(([id, k]) => {
+  $(id).oninput = () => { data[k] = val(id); store(); render(); };
+});
+$('export').onclick = async () => {
+  $('backup').value = JSON.stringify(store_);
+  try { await navigator.clipboard.writeText($('backup').value); $('backupMsg').textContent = '복사했습니다. 메모장이나 카톡 나에게 보내기에 저장해 두세요.'; }
+  catch (e) { $('backup').select(); $('backupMsg').textContent = '위 내용을 직접 복사해 주세요.'; }
+};
+$('import').onclick = () => {
+  try {
+    const d = JSON.parse($('backup').value);
+    if (!d.books || !d.fees || !Object.values(d.books).every(b => Array.isArray(b.trades))) throw 0;
+    localStorage.setItem(KEY, JSON.stringify(d));
+    location.reload();
+  } catch (e) { $('backupMsg').textContent = '백업 내용이 올바르지 않습니다.'; }
+};
+
+async function loadPrice() {
+  try {
+    const r = await fetch('https://api.upbit.com/v1/ticker?markets=' + MARKETS.join(','));
+    if (!r.ok) throw 0;
+    const at = new Date().toLocaleTimeString('ko-KR');
+    (await r.json()).forEach(t => prices[t.market] = { ...t, at });
+    renderPrice();
+    // 삭제 확인 중인 버튼이 초기화되지 않게
+    if (![...document.querySelectorAll('.trade button')].some(b => b.textContent === '정말?')) render();
+  } catch (e) {
+    $('priceInfo').textContent = '시세를 못 불러왔습니다. 잠시 후 다시 시도합니다.';
+  }
+}
+
+select(store_.market);
+loadPrice();
+// 업비트는 브라우저 요청을 10초에 1번으로 제한
+setInterval(() => { if (!document.hidden) loadPrice(); }, 11000);
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
