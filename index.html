@@ -178,7 +178,7 @@ function renderPrice() {
   const t = prices[store_.market];
   now = t ? t.trade_price : null;
   $('price').textContent = t ? px(now) : '불러오는 중…';
-  if (!t) { $('priceInfo').textContent = ''; return; }
+  if (!t) { $('priceInfo').textContent = problem ? `연결 실패(${problem}) · 10초쯤 뒤 다시 시도합니다` : ''; return; }
   const ch = t.signed_change_rate * 100;
   $('priceInfo').innerHTML = `전일 대비 <span class="${ch > 0 ? 'up' : ch < 0 ? 'down' : ''}">${ch > 0 ? '+' : ''}${ch.toFixed(2)}%</span> · ${t.at} 기준`;
 }
@@ -321,47 +321,57 @@ $('import').onclick = () => {
   } catch (e) { $('backupMsg').textContent = '백업 내용이 올바르지 않습니다.'; }
 };
 
-let dirty = false, ws = null, retry = null, lastTick = 0;
+let dirty = false, ws = null, lastTick = 0, lastTry = 0, turn = 0, problem = '';
 function setPrice(market, price, rate) {
   prices[market] = { trade_price: price, signed_change_rate: rate, at: new Date().toLocaleTimeString('ko-KR') };
   dirty = true;
 }
+function fail(reason) {
+  problem = reason;
+  if (!prices[store_.market]) renderPrice();
+}
 
-// 첫 화면용, 그리고 실시간 연결이 끊겼을 때 예비
+// 예비 방법: 한 번 물어보고 받기
 async function loadPrice() {
   try {
     const r = await fetch('https://api.upbit.com/v1/ticker?markets=' + MARKETS.join(','), { cache: 'no-store' });
-    if (!r.ok) throw 0;
+    if (!r.ok) return fail('조회 ' + r.status);
     (await r.json()).forEach(t => setPrice(t.market, t.trade_price, t.signed_change_rate));
-  } catch (e) {
-    if (!prices[store_.market]) $('priceInfo').textContent = '시세를 못 불러왔습니다. 잠시 후 다시 시도합니다.';
-  }
+  } catch (e) { fail('조회 차단 또는 인터넷 끊김'); }
 }
 
-// 업비트 실시간 시세: 체결될 때마다 바로 받음
+// 기본 방법: 업비트 실시간 시세 (체결될 때마다 바로 받음)
 function connect() {
-  clearTimeout(retry);
   if (ws) { ws.onclose = null; ws.close(); }
   ws = new WebSocket('wss://api.upbit.com/websocket/v1');
-  ws.onopen = () => ws.send(JSON.stringify([{ ticket: 'coin-swing' }, { type: 'ticker', codes: MARKETS }]));
+  ws.onopen = () => ws.send(JSON.stringify([{ ticket: 'coin-swing-' + Date.now() }, { type: 'ticker', codes: MARKETS }]));
   ws.onmessage = async e => {
-    const t = JSON.parse(typeof e.data === 'string' ? e.data : await e.data.text());
-    if (!t.code) return;
+    const t = JSON.parse(typeof e.data === 'string' ? e.data : await new Response(e.data).text());
+    if (!t.code) return fail('실시간 ' + (t.error ? t.error.name : '응답 오류'));
     lastTick = Date.now();
     setPrice(t.code, t.trade_price, t.signed_change_rate);
   };
-  // 업비트는 브라우저 연결을 10초에 1번으로 제한
-  ws.onclose = () => { retry = setTimeout(connect, 11000); };
+  ws.onclose = e => { lastTick = 0; fail('실시간 끊김 ' + e.code); };
+}
+
+// 업비트는 브라우저 요청을 10초에 1번만 받아서, 한 번에 한 가지 방법만 번갈아 시도
+function tryAgain() {
+  if (document.hidden || Date.now() - lastTick < 15000 || Date.now() - lastTry < 11000) return;
+  lastTry = Date.now();
+  if (turn++ % 2) connect(); else loadPrice();
 }
 
 select(store_.market);
-loadPrice();
+lastTry = Date.now();
 connect();
 setInterval(() => { if (dirty) { dirty = false; renderPrice(); render(false); } }, 300);
 setInterval(renderOverview, 2000);
-setInterval(() => { if (!document.hidden && Date.now() - lastTick > 15000) loadPrice(); }, 11000);
-// 다른 앱 갔다 돌아오면 바로 새로 받기
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { loadPrice(); connect(); } });
+setInterval(tryAgain, 1000);
+// 다른 앱 갔다 돌아오면 실시간 연결부터 다시
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  if (Date.now() - lastTick > 3000) { lastTick = 0; turn = 1; tryAgain(); }
+});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 </script>
 </body>
